@@ -1,0 +1,105 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>كاشير القهوة</title><style>
+body{font-family:Tahoma,sans-serif;background:#eef1ec;color:#2a1b12;margin:0;padding:10px}
+button,a.btn,input,select,textarea{font:inherit;border:1px solid #bbc5b8;border-radius:10px;padding:10px;background:#fff;color:inherit;margin:3px 0;box-sizing:border-box;touch-action:manipulation}
+button:active{background:#cde3d8}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.bean{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.go,a.btn{display:block;width:100%;background:#1f5c46;color:#fff;text-align:center;text-decoration:none}
+.item{border-bottom:2px solid #bbc5b8;padding:6px 0}.item input{width:31%}.item .nm{width:65%}
+textarea{width:100%;height:180px}
+</style></head><body><script>
+var API='https://script.google.com/macros/s/AKfycbyxztFmyyzD2huQsET6uAWvYZ4XAmjMW-q9Ib8xLBexopWIRowwq8IvnM3lcM6nFP1Jlw/exec';
+var google={script:{get run(){var ok,bad;var r={
+ withSuccessHandler:function(f){ok=f;return r},withFailureHandler:function(f){bad=f;return r},
+ api:function(p,a,g){fetch(API,{method:'POST',credentials:'omit',body:JSON.stringify([p,a,g])})
+  .then(function(x){return x.json()}).then(function(j){if(j.err)bad(new Error(j.err));else ok(j.ok)},bad)}};return r}}};
+</script><div id="top"></div><p id="msg"></p><div id="app"></div><script>
+function get(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
+function put(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+var pin=get('pin',''),data=get('data',null),q=get('queue',{adds:[],dels:[]}),busy=false,tab='sell',dirty=false,edit=null,pm=get('menu',null);
+var W=[['تمن',.125],['ربع',.25],['نص',.5],['كيلو',1]];
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
+function msg(t){$('msg').textContent=t}
+function send(action,arg,done){
+ if(busy){if(action!=='sync')msg('استنى ثانية ودوس تاني');return}
+ busy=true;
+ var batch={adds:q.adds.slice(),dels:q.dels.slice()};
+ google.script.run.withSuccessHandler(function(d){
+  busy=false;if(action==='menu'&&pm===arg){pm=null;put('menu',null)}if(pm&&d.admin)d.menu=pm;data=d;put('data',d);
+  if(action==='sync'){q.adds=q.adds.slice(batch.adds.length);q.dels=q.dels.slice(batch.dels.length);put('queue',q)}
+  msg(done||'');if(tab!=='admin'||!dirty){edit=null;render()}
+  if(pm&&d.admin)send('menu',pm,'اتحفظ على الشيت');else if(q.adds.length||q.dels.length)send('sync');
+ }).withFailureHandler(function(e){
+  busy=false;
+  if(e.message.indexOf('PIN')>-1){logout();msg('الرقم السري غلط')}else msg('مفيش اتصال، البيع محفوظ. السبب: '+e.message)
+ }).api(pin,action,action==='sync'?batch:arg);
+}
+function logout(){hist='';pin='';data=null;edit=null;tab='sell';put('pin','');put('data',null);render()}
+function sales(){
+ return data.sales.concat(q.adds.filter(function(a){return !data.sales.some(function(s){return s.id===a.id})}))
+  .filter(function(s){return q.dels.indexOf(s.id)<0})
+}
+function sell(i,j){
+ var m=data.menu[i],w=j==null?null:W[j];
+ q.adds.push({id:Date.now()+'-'+Math.random().toString(36).slice(2,7),at:Date.now(),n:m.n,w:w?w[0]:'',kg:w?w[1]:0,p:Math.round(m.p*(w?w[1]:1))});
+ put('queue',q);msg('اتسجل: '+(w?w[0]+' ':'')+m.n);render();send('sync')
+}
+var day=new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Cairo'}),hist='';
+function history_(len){
+ var key=day.slice(0,len);hist='بيحمل التقرير...';render();
+ google.script.run.withSuccessHandler(function(t){hist=t;render()})
+ .withFailureHandler(function(){hist='مقدرتش أجيب التقرير، جرب تاني';render()}).api(pin,'history',key);
+}
+function render(){
+ if(!data){$('top').innerHTML='';$('app').innerHTML='<input id="pin" type="password" inputmode="numeric" placeholder="الرقم السري"> <button id="in">دخول</button>';return}
+ var h='',list=sales();
+ $('top').innerHTML='<button data-t="sell">البيع</button> '+(data.admin?'<button data-t="admin">الإدارة</button> ':'')+'<button id="out">خروج</button>';
+ if(tab==='sell'){
+  h='<h2>البيع: '+list.reduce(function(a,s){return a+s.p},0)+' ج</h2><div class="grid">';
+  data.menu.forEach(function(m,i){if(m.t!=='بن')h+='<button data-d="'+i+'">'+esc(m.n)+'<br>'+m.p+' ج</button>'});
+  h+='</div>';
+  data.menu.forEach(function(m,i){if(m.t!=='بن')return;h+='<h3>'+esc(m.n)+'</h3><div class="bean">';
+   W.forEach(function(w,j){h+='<button data-b="'+i+'" data-w="'+j+'">'+w[0]+'<br>'+Math.round(m.p*w[1])+' ج</button>'});h+='</div>'});
+  h+='<h3>آخر البيع</h3>';
+  list.slice(-6).reverse().forEach(function(s){h+='<div>'+esc((s.w||'')+' '+s.n)+' - '+s.p+' ج <button data-x="'+esc(s.id)+'">مسح</button></div>'});
+  h+='<button class="go" id="end">تم نهاية اليوم</button>';
+  if(data.last)h+='<h3>آخر تقفيل</h3><textarea readonly>'+esc(data.last)+'</textarea><a class="btn" target="_blank" href="https://wa.me/?text='+encodeURIComponent(data.last)+'">ابعت على واتساب</a>';
+ }else{
+  if(!edit)edit=JSON.parse(JSON.stringify(data.menu));
+  var g={},total=0,gain=0;
+  data.sales.forEach(function(s){var x=g[s.n]=g[s.n]||{c:0,kg:0,p:0,m:0};x.c++;x.kg+=s.kg||0;x.p+=s.p;x.m+=s.m||0;total+=s.p;gain+=s.m||0});
+  h='<h2>مبيعات النهارده: '+total+' ج</h2><h2>المكسب: '+Math.round(gain*100)/100+' ج</h2>';
+  for(var k in g)h+='<div>'+esc(k)+': '+(g[k].kg?g[k].kg+' كيلو':g[k].c)+' = '+g[k].p+' ج (مكسب '+Math.round(g[k].m*100)/100+')</div>';
+  var low=data.menu.filter(function(x){return x.s!==''&&x.s!==undefined&&x.s<=(Number(x.min)||0)}).map(function(x){return x.n+': فاضل '+x.s+(x.t==='بن'?' كيلو':'')});
+  h+='<h3>النواقص</h3>'+(low.length?low.map(function(t){return '<div style="color:#b3261e">'+esc(t)+'</div>'}).join('')+'<a class="btn" target="_blank" href="https://wa.me/?text='+encodeURIComponent('النواقص:\n'+low.join('\n'))+'">ابعت النواقص على واتساب</a>':'<p>مفيش نواقص</p>');
+  h+='<h3>تقرير أي يوم أو شهر أو سنة</h3><input type="date" id="day" value="'+day+'"><br><button data-h="10">اليوم</button> <button data-h="7">الشهر</button> <button data-h="4">السنة</button>';
+  if(hist)h+='<textarea readonly>'+esc(hist)+'</textarea><a class="btn" target="_blank" href="https://wa.me/?text='+encodeURIComponent(hist)+'">ابعت التقرير على واتساب</a>';
+  h+='<h3>الأصناف والمخزون</h3><p>للبن: السعر والمكسب والمخزون بالكيلو. سيب المخزون فاضي لو مش عايز تتابعه.</p>';
+  edit.forEach(function(x,i){h+='<div class="item"><input class="nm" data-i="'+i+'" data-f="n" placeholder="اسم الصنف" value="'+esc(x.n)+'"> <select data-i="'+i+'" data-f="t"><option>مشروب</option><option'+(x.t==='بن'?' selected':'')+'>بن</option></select><br>سعر <input type="number" data-i="'+i+'" data-f="p" value="'+x.p+'"> مكسب <input type="number" data-i="'+i+'" data-f="m" value="'+x.m+'"> <br>المخزون <input type="number" data-i="'+i+'" data-f="s" value="'+(x.s===undefined?'':x.s)+'"> نبهني عند <input type="number" data-i="'+i+'" data-f="min" value="'+(x.min===undefined?'':x.min)+'"> <button data-r="'+i+'">حذف</button></div>'});
+  h+='<button id="new">+ صنف جديد</button><button class="go" id="save">حفظ التعديلات</button>';
+ }
+ $('app').innerHTML=h;
+}
+document.addEventListener('input',function(e){if(e.target.id==='day'){day=e.target.value;return}var d=e.target.dataset;if(!d.f)return;dirty=true;if(d.f==='s')edit[d.i].sc=true;var v=e.target.value;edit[d.i][d.f]=d.f==='p'||d.f==='m'?Number(v)||0:(d.f==='s'||d.f==='min')&&v!==''?Number(v):v});
+document.addEventListener('click',function(e){
+ var b=e.target.closest('button');if(!b)return;var d=b.dataset;
+ if(b.id==='in'){pin=$('pin').value;put('pin',pin);msg('بيدخل...');send('sync')}
+ else if(b.id==='out')logout();
+ else if(d.t){tab=d.t;dirty=false;edit=null;msg('');render()}
+ else if(d.h)history_(Number(d.h));
+ else if(d.d)sell(d.d);
+ else if(d.b)sell(d.b,d.w);
+ else if(d.x){q.dels.push(d.x);put('queue',q);render();send('sync')}
+ else if(d.r){dirty=true;edit.splice(d.r,1);render()}
+ else if(b.id==='new'){dirty=true;edit.push({n:'',p:0,t:'مشروب',m:0,s:'',min:''});render()}
+ else if(b.id==='save'){dirty=false;pm=edit.filter(function(x){return x.n&&x.p>0});put('menu',pm);data.menu=pm;put('data',data);edit=null;render();msg('اتحفظ');send('menu',pm,'اتحفظ على الشيت')}
+ else if(b.id==='end'){
+  if(pm||q.adds.length||q.dels.length){msg('استنى البيع يتبعت الأول');send('sync')}
+  else if(!d.sure){b.dataset.sure=1;b.textContent='متأكد؟ دوس تاني'}
+  else{msg('بيقفل...');send('end',null,'اليوم اتقفل، ابعت التقفيل')}
+ }
+});
+setInterval(function(){if(pin&&!document.querySelector('[data-sure]')){if(pm&&data&&data.admin)send('menu',pm);else send('sync')}},15000);
+render();if(pin)send('sync');
+</script></body></html>
